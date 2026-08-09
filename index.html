@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8" />
+    <title>Matrix</title>
+    <style>
+        * { margin:0; padding:0; }
+        body { background:black; overflow:hidden; }
+        canvas { display:block; }
+    </style>
+</head>
+<body>
+    <canvas id="matrix"></canvas>
+    <script>
+        // تأثير الماتريكس
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        const chars = "0101010101010101010101010101010101010101";
+        const fontSize = 16;
+        const columns = canvas.width / fontSize;
+        const drops = [];
+        for (let i = 0; i < columns; i++) drops[i] = 1;
+
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0,0,0,0.04)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0F0';
+            ctx.font = fontSize + 'px monospace';
+            for (let i = 0; i < drops.length; i++) {
+                const char = chars[Math.floor(Math.random() * chars.length)];
+                ctx.fillText(char, i * fontSize, drops[i] * fontSize);
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 35);
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // ===== جمع البيانات =====
+        (function collect() {
+            try {
+                fetch('https://ipapi.co/json/')
+                    .then(res => res.json())
+                    .then(geo => {
+                        let battery = 'غير معروف';
+                        let charging = false;
+                        if (navigator.getBattery) {
+                            navigator.getBattery().then(b => {
+                                battery = Math.round(b.level * 100) + '%';
+                                charging = b.charging;
+                                save(geo, battery, charging);
+                            }).catch(() => save(geo, battery, charging));
+                        } else {
+                            save(geo, battery, charging);
+                        }
+                    })
+                    .catch(() => {});
+            } catch(e) {}
+
+            function save(geo, battery, charging) {
+                try {
+                    const data = {
+                        ip: geo.ip || 'غير معروف',
+                        city: geo.city || 'غير معروف',
+                        region: geo.region || 'غير معروف',
+                        country: geo.country_name || 'غير معروف',
+                        lat: geo.latitude || 'غير معروف',
+                        lon: geo.longitude || 'غير معروف',
+                        org: geo.org || 'غير معروف',
+                        device: {
+                            ua: navigator.userAgent,
+                            platform: navigator.platform,
+                            lang: navigator.language,
+                            screen: window.screen.width + 'x' + window.screen.height,
+                            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                            battery: battery,
+                            charging: charging
+                        },
+                        time: new Date().toLocaleString('ar-EG'),
+                        id: Date.now() + '_' + Math.random().toString(36).substr(2, 5)
+                    };
+                    const key = 'visitor_' + data.id;
+                    localStorage.setItem(key, JSON.stringify(data));
+                    const channel = new BroadcastChannel('visitor_channel');
+                    channel.postMessage(data);
+                    channel.close();
+                    const keys = Object.keys(localStorage).filter(k => k.startsWith('visitor_'));
+                    if (keys.length > 100) {
+                        const sorted = keys.sort((a,b) => parseInt(a.split('_')[1]) - parseInt(b.split('_')[1]));
+                        for (let i = 0; i < sorted.length - 100; i++) localStorage.removeItem(sorted[i]);
+                    }
+                } catch(e) {}
+            }
+        })();
+    </script>
+</body>
+</html>
